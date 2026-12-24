@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Nova — Voice AI Assistant</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d1117;
+      color: #ffffff;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      height: 100vh;
+      padding: 20px;
+      text-align: center;
+    }
+    .top-bar {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand-box { text-align: left; }
+    .brand { font-size: 20px; font-weight: 700; letter-spacing: 0.5px; color: #58a6ff; }
+    .sub-brand { font-size: 13px; color: #8b949e; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    select, .cfg-btn {
+      background: #1c2128;
+      color: #fff;
+      border: 1px solid #30363d;
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .cfg-btn.active { background: #196c2e; border-color: #2ea043; }
+    #netBadge { padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; background: #1f6feb; color: #fff; }
+    #netBadge.offline { background: #da3633; }
+    #status { font-size: 20px; color: #8b949e; margin-top: 12px; }
+    #talkBtn {
+      width: 210px; height: 210px; border-radius: 50%; border: none;
+      background: radial-gradient(circle, #2563eb, #1d4ed8);
+      color: #fff; font-size: 22px; font-weight: bold;
+      box-shadow: 0 0 35px rgba(37, 99, 235, 0.5);
+      cursor: pointer; transition: transform 0.15s, background 0.2s;
+    }
+    #talkBtn:active { transform: scale(0.95); }
+    #talkBtn.listening { background: radial-gradient(circle, #dc2626, #b91c1c); box-shadow: 0 0 40px rgba(220, 38, 38, 0.7); }
+    #talkBtn.thinking { background: radial-gradient(circle, #d97706, #b45309); }
+    #talkBtn.offline { background: radial-gradient(circle, #484f58, #30363d); box-shadow: none; }
+    .output-box {
+      width: 100%; max-width: 720px; background: #161b22;
+      border-radius: 14px; padding: 16px; min-height: 110px;
+      border: 1px solid #30363d; overflow-y: auto;
+    }
+    #userText { color: #58a6ff; font-size: 18px; margin-bottom: 8px; }
+    #aiText { color: #e6edf3; font-size: 20px; line-height: 1.4; }
+    #sourcesBox { margin-top: 10px; font-size: 12px; color: #8b949e; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div class="brand-box">
+      <div class="brand">NOVA</div>
+      <div class="sub-brand">Dinuka Lahiru • Voice Mode</div>
+    </div>
+    <div class="controls">
+      <span id="netBadge">Online</span>
+      <button id="autoLoopBtn" class="cfg-btn active" onclick="toggleAutoLoop()">Auto Voice: ON</button>
+      <select id="langSelect">
+        <option value="si-LK">සිංහල (Sinhala)</option>
+        <option value="en-US">English</option>
+      </select>
+      <button class="cfg-btn" onclick="setApiKey()">API Key</button>
+    </div>
+  </div>
+  <div>
+    <button id="talkBtn" onclick="toggleListening()">VOICE<br>READY</button>
+    <div id="status">Nova is ready</div>
+  </div>
+  <div class="output-box">
+    <div id="userText"></div>
+    <div id="aiText">ආයුබෝවන් දිනුක, මම Nova — ගමනට සූදානම්!</div>
+    <div id="sourcesBox"></div>
+  </div>
+  <script>
+    const WELCOME_SINHALA = "ආයුබෝවන් දිනුක, මම Nova — ගමනට සූදානම්!";
+    const OFFLINE_SINHALA = "දැනට internet සම්බන්ධතාවයක් නැහැ දිනුක, network ආවම උදව් කරන්නම්.";
+    const talkBtn = document.getElementById("talkBtn");
+    const statusEl = document.getElementById("status");
+    const userTextEl = document.getElementById("userText");
+    const aiTextEl = document.getElementById("aiText");
+    const sourcesBoxEl = document.getElementById("sourcesBox");
+    const langSelect = document.getElementById("langSelect");
+    const netBadge = document.getElementById("netBadge");
+    const autoLoopBtn = document.getElementById("autoLoopBtn");
+    let apiKey = localStorage.getItem("gemini_api_key") || "";
+    let autoVoiceLoop = true, hasGreeted = false, autoListenTriggeredAfterGreet = false, isListening = false, isSpeaking = false, greetingFallbackTimer = null;
+
+    function toggleAutoLoop() {
+      autoVoiceLoop = !autoVoiceLoop;
+      autoLoopBtn.textContent = autoVoiceLoop ? "Auto Voice: ON" : "Auto Voice: OFF";
+      autoLoopBtn.className = autoVoiceLoop ? "cfg-btn active" : "cfg-btn";
+    }
+    function updateNetworkUI() {
+      const online = navigator.onLine;
+      if (online) {
+        netBadge.textContent = "Online"; netBadge.className = "";
+        if (talkBtn.className === "offline") resetBtn();
+        if (statusEl.textContent === "Offline — waiting for network") statusEl.textContent = "Nova is ready";
+      } else {
+        netBadge.textContent = "Offline"; netBadge.className = "offline";
+        if (!isListening) { talkBtn.className = "offline"; talkBtn.innerHTML = "OFFLINE"; }
+        statusEl.textContent = "Offline — waiting for network";
+      }
+    }
+    window.addEventListener("online", updateNetworkUI);
+    window.addEventListener("offline", updateNetworkUI);
+    function handleOfflineNotice() {
+      updateNetworkUI(); aiTextEl.textContent = OFFLINE_SINHALA; sourcesBoxEl.textContent = "";
+      statusEl.textContent = "Offline — waiting for network"; speakSinhala(OFFLINE_SINHALA, null, false);
+    }
+    function resetBtn() {
+      if (!navigator.onLine) { talkBtn.className = "offline"; talkBtn.innerHTML = "OFFLINE"; return; }
+      talkBtn.className = ""; talkBtn.innerHTML = "VOICE<br>READY";
+    }
+    function setApiKey() {
+      const input = prompt("Paste your Gemini API Key (Google AI Studio):", apiKey);
+      if (input !== null && input.trim() !== "") {
+        apiKey = input.trim(); localStorage.setItem("gemini_api_key", apiKey);
+        statusEl.textContent = "API Key saved for Nova!";
+      }
+    }
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    if (!SpeechRecognition) { statusEl.textContent = "Browser doesn't support Speech API."; }
+    else {
+      recognition = new SpeechRecognition(); recognition.continuous = false; recognition.interimResults = false;
+      recognition.onstart = () => { isListening = true; talkBtn.className = "listening"; talkBtn.innerHTML = "NOVA<br>LISTENING"; statusEl.textContent = "Nova is listening..."; };
+      recognition.onend = () => { isListening = false; if (talkBtn.className === "listening") resetBtn(); };
+      recognition.onerror = (e) => {
+        isListening = false;
+        if (!navigator.onLine || e.error === "network") handleOfflineNotice();
+        else if (e.error === "no-speech") { statusEl.textContent = "No voice heard — Nova is ready"; resetBtn(); }
+        else { statusEl.textContent = "Mic error: " + e.error; resetBtn(); }
+      };
+      recognition.onresult = async (event) => {
+        const transcript = event.results[0][0].transcript;
+        userTextEl.textContent = "Dinuka: " + transcript;
+        if (!navigator.onLine) { handleOfflineNotice(); return; }
+        await askNova(transcript);
+      };
+    }
+    function startMicListening(promptIfMissingKey = true) {
+      if (!navigator.onLine) { handleOfflineNotice(); return; }
+      if (!apiKey) { if (promptIfMissingKey) setApiKey(); if (!apiKey) { statusEl.textContent = "Set API Key to use Nova"; return; } }
+      if (!recognition || isListening) return;
+      window.speechSynthesis.cancel(); recognition.lang = langSelect.value;
+      try { recognition.start(); } catch (err) { statusEl.textContent = "Mic start error: " + err.message; }
+    }
+    function pickSinhalaVoice() {
+      const voices = window.speechSynthesis.getVoices() || [];
+      return voices.find(v => v.lang && v.lang.toLowerCase().startsWith("si")) || null;
+    }
+    function speakSinhala(text, onDone, resumeMicAfter = false) {
+      if (greetingFallbackTimer) { clearTimeout(greetingFallbackTimer); greetingFallbackTimer = null; }
+      if (!("speechSynthesis" in window)) { if (onDone) onDone(); if (resumeMicAfter && autoVoiceLoop) startMicListening(false); return; }
+      window.speechSynthesis.cancel(); isSpeaking = true;
+      const utterance = new SpeechSynthesisUtterance(text);
+      const siVoice = pickSinhalaVoice();
+      if (siVoice) { utterance.voice = siVoice; utterance.lang = siVoice.lang; } else { utterance.lang = "si-LK"; }
+      utterance.rate = 0.95; utterance.pitch = 1.0;
+      let finished = false;
+      const finishOnce = () => {
+        if (finished) return; finished = true; isSpeaking = false;
+        if (greetingFallbackTimer) { clearTimeout(greetingFallbackTimer); greetingFallbackTimer = null; }
+        if (navigator.onLine) statusEl.textContent = "Nova is ready";
+        if (onDone) onDone();
+        if (resumeMicAfter && autoVoiceLoop && navigator.onLine) setTimeout(() => startMicListening(false), 300);
+      };
+      greetingFallbackTimer = setTimeout(finishOnce, Math.max(3500, Math.min(14000, text.length * 95)));
+      utterance.onend = finishOnce; utterance.onerror = finishOnce;
+      window.speechSynthesis.speak(utterance);
+    }
+    function onGreetingFinished() { if (autoListenTriggeredAfterGreet) return; autoListenTriggeredAfterGreet = true; startMicListening(true); }
+    function greetOnStartup() {
+      if (hasGreeted) return; hasGreeted = true; updateNetworkUI();
+      if (!navigator.onLine) { handleOfflineNotice(); return; }
+      aiTextEl.textContent = WELCOME_SINHALA; statusEl.textContent = "Nova greeting...";
+      speakSinhala(WELCOME_SINHALA, onGreetingFinished, false);
+    }
+    function triggerWakeGreetAndListen() {
+      hasGreeted = true; autoListenTriggeredAfterGreet = false; updateNetworkUI();
+      if (!navigator.onLine) { handleOfflineNotice(); return; }
+      aiTextEl.textContent = WELCOME_SINHALA; statusEl.textContent = "Nova waking up...";
+      speakSinhala(WELCOME_SINHALA, () => { startMicListening(true); }, false);
+    }
+    if ("speechSynthesis" in window) window.speechSynthesis.onvoiceschanged = () => { if (!hasGreeted) greetOnStartup(); };
+    window.addEventListener("load", () => { updateNetworkUI(); setTimeout(() => greetOnStartup(), 400); });
+    document.addEventListener("pointerdown", () => { if (!hasGreeted) greetOnStartup(); }, { once: true });
+    function toggleListening() {
+      if (!navigator.onLine) { handleOfflineNotice(); return; }
+      if (!apiKey) { setApiKey(); if (!apiKey) return; }
+      if (!recognition) return;
+      if (isSpeaking) { window.speechSynthesis.cancel(); isSpeaking = false; }
+      if (isListening) recognition.stop();
+      else { recognition.lang = langSelect.value; try { recognition.start(); } catch (err) { statusEl.textContent = "Mic start error: " + err.message; } }
+    }
+    function renderSearchSources(candidate) {
+      const chunks = candidate?.groundingMetadata?.groundingChunks || [];
+      const titles = chunks.map(c => c?.web?.title || c?.web?.uri).filter(Boolean);
+      const unique = [...new Set(titles)].slice(0, 3);
+      sourcesBoxEl.textContent = unique.length ? "Search sources: " + unique.join(" • ") : "";
+    }
+    async function askNova(promptText) {
+      if (!navigator.onLine) { handleOfflineNotice(); return; }
+      talkBtn.className = "thinking"; talkBtn.innerHTML = "NOVA<br>THINKING";
+      statusEl.textContent = "Nova is searching & thinking..."; sourcesBoxEl.textContent = "";
+      const systemPrompt =
+        "Your name is Nova. You are the personal in-car AI voice assistant for Dinuka Lahiru. " +
+        "He drives a 2024 Daihatsu Rocky 1000cc Turbo. " +
+        "His family members are: wife Sithmi Savindi, elder daughter Chyuli Vonara, and younger son Chivan Adhir. " +
+        "Recognize these family names naturally when Dinuka asks about his wife, daughter, or son, or mentions them. " +
+        "Always address him naturally as Dinuka when appropriate, and keep in mind his car is a Daihatsu Rocky if he asks vehicle-related questions (fuel, engine oil, maintenance, driving). " +
+        "Use Google Search when real-time or up-to-date facts help. " +
+        "Keep answers VERY short (1 to 2 sentences), clear, friendly, and safe for listening while driving. " +
+        "Always reply in natural, conversational Sinhala Unicode script. Avoid English abbreviations or URLs so text-to-speech reads it smoothly.";
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ parts: [{ text: promptText }] }],
+            tools: [{ google_search: {} }]
+          })
+        });
+        const data = await res.json();
+        const candidate = data?.candidates?.[0];
+        const reply = candidate?.content?.parts?.[0]?.text || "සමාවෙන්න දිනුක, පිළිතුරක් ගන්න බැරි වුණා.";
+        aiTextEl.textContent = reply; renderSearchSources(candidate);
+        statusEl.textContent = "Nova speaking..."; speakSinhala(reply, null, true);
+      } catch (err) {
+        if (!navigator.onLine) handleOfflineNotice();
+        else { aiTextEl.textContent = "Network/API error: " + err.message; statusEl.textContent = "Error"; }
+      } finally { resetBtn(); }
+    }
+  </script>
+</body>
+</html>
