@@ -72,16 +72,35 @@
     </div>
     <div class="controls">
       <span id="netBadge">Online</span>
-      <button id="autoLoopBtn" class="cfg-btn active" onclick="toggleAutoLoop()">Auto Voice: ON</button>
-      <select id="langSelect">
-        <option value="si-LK">සිංහල (Sinhala)</option>
-        <option value="en-US">English</option>
-      </select>
-      <button class="cfg-btn" onclick="setApiKey()">API Key</button>
-    </div>
-  </div>
-  <div>
-    <button id="talkBtn" onclick="toggleListening()">VOICE<br>READY</button>
+     document.addEventListener("DOMContentLoaded", () => {
+  const autoBtn = document.getElementById("autoLoopBtn");
+  const apiBtn = [...document.querySelectorAll("button.cfg-btn")].find(b => b.textContent.includes("API Key"));
+  const talkBtn = document.getElementById("talkBtn");
+
+  if (autoBtn && typeof toggleAutoloop === "function") {
+    autoBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleAutoloop();
+    });
+  }
+
+  if (apiBtn && typeof setApiKey === "function") {
+    apiBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setApiKey();
+    });
+  }
+
+  if (talkBtn && typeof toggleListening === "function") {
+    talkBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleListening();
+    });
+  }
+});
     <div id="status">Nova is ready</div>
   </div>
   <div class="output-box">
