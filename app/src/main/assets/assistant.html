@@ -161,7 +161,7 @@
       if (!navigator.onLine) { handleOfflineNotice(); return; }
       if (!apiKey) { if (promptIfMissingKey) setApiKey(); if (!apiKey) { statusEl.textContent = "Set API Key to use Nova"; return; } }
       if (!recognition || isListening) return;
-      window.speechSynthesis.cancel(); recognition.lang = langSelect.value;
+      if (window.speechSynthesis && typeof window.speechSynthesis.cancel === "function") { window.speechSynthesis.cancel(); } recognition.lang = langSelect.value;
       try { recognition.start(); } catch (err) { statusEl.textContent = "Mic start error: " + err.message; }
     }
     function pickSinhalaVoice() {
@@ -171,7 +171,7 @@
     function speakSinhala(text, onDone, resumeMicAfter = false) {
       if (greetingFallbackTimer) { clearTimeout(greetingFallbackTimer); greetingFallbackTimer = null; }
       if (!("speechSynthesis" in window)) { if (onDone) onDone(); if (resumeMicAfter && autoVoiceLoop) startMicListening(false); return; }
-      window.speechSynthesis.cancel(); isSpeaking = true;
+      if (!window.speechSynthesis || typeof window.speechSynthesis.cancel !== "function") isSpeaking = true;
       const utterance = new SpeechSynthesisUtterance(text);
       const siVoice = pickSinhalaVoice();
       if (siVoice) { utterance.voice = siVoice; utterance.lang = siVoice.lang; } else { utterance.lang = "si-LK"; }
