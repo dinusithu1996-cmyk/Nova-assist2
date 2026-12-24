@@ -156,8 +156,15 @@
         if (!navigator.onLine) { handleOfflineNotice(); return; }
         await askNova(transcript);
       };
-    }
-    function startMicListening(promptIfMissingKey = true) {
+    try {
+  recognition.start();
+} catch (err) {
+  if (err && err.name === "InvalidStateError") {
+    // දැනටමත් start වී ඇති නිසා error එක නොපෙන්වා මඟහරින්න
+    return;
+  }
+  statusEl.textContent = "Mic start error: " + (err?.message || err);
+}
       if (!navigator.onLine) { handleOfflineNotice(); return; }
       if (!apiKey) { if (promptIfMissingKey) setApiKey(); if (!apiKey) { statusEl.textContent = "Set API Key to use Nova"; return; } }
       if (!recognition || isListening) return;
